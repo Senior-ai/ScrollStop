@@ -11,9 +11,11 @@ with that access, how the code is kept to that, and how to check that an APK is 
 | **Network** | None. The app has no `INTERNET` permission, and the manifest strips it even if a library tries to add it. Nothing can leave the phone. |
 | **Other permissions** | None. No contacts, SMS, calls, storage, camera, microphone or location. |
 | **Screen content** | It never reads text. In every app it only learns *which app* is open. Inside Instagram and YouTube it also asks whether a view with a known Reels/Shorts player ID is visible, and gets a yes or no. |
+| **Hide the buttons (Premium)** | Only when switched on: finds Instagram's Reels button by its view ID, and YouTube's Shorts button by its label ("Shorts") among the buttons in the bottom bar. It reads those button labels and nothing else, then draws a plain patch over the button that swallows taps. |
 | **Actions** | Only after you choose "No" on Reels/Shorts, to get you out of the feed, and in this order until you're out: press **Back**; tap the app's own **Home tab** (Instagram's, found by its view ID); go to the phone's **home screen**. It never types, never taps anything else, and does nothing on its own initiative. |
 | **Drawing on screen** | The Reels/Shorts pause is drawn on top of Instagram/YouTube as an accessibility overlay, which only the enabled accessibility service can show (no "display over other apps" permission). It disappears when you choose, press Back, or leave the app. |
 | **Quiz decks** | Imported by you from pasted text, a file you pick (Android's file picker, no storage permission), or Share. Kept in app-private storage with the rest of the data. |
+| **Premium licence** | Checked offline: a licence key is signed with ScrollStop's private licensing key, and the app verifies the signature with the public key built into it. No account, no server, no internet. |
 | **Stored data** | Your settings, plus per-app counters that reset daily. Only on the phone; excluded from cloud backup and device transfer. |
 | **Exposed to other apps** | The launcher screen, and the import screen as a Share target for text and text files (quiz decks). Shared content only fills a preview; nothing is saved until you tap Import. The service and the pause screens can't be started by other apps. |
 
@@ -92,3 +94,12 @@ If either one doesn't match, don't install it.
 ## Reporting a problem
 
 Open a GitHub issue, or contact the repository owner privately for anything sensitive.
+
+## Premium licence keys
+
+Licences are issued with `tools/make_license.py` and the private licensing key
+(`scrollstop-license-private.pem`), which the owner keeps alongside the signing key and never
+commits (`.gitignore` excludes `*.pem`). The matching public key is in `data/License.kt`.
+Because the app is open source, anyone could build a copy with the check removed; the licence
+is there to support the project, not as copy protection.
+

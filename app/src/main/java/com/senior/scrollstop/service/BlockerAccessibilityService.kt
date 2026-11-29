@@ -4,6 +4,8 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -12,6 +14,10 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import com.senior.scrollstop.data.BlockerStore
+import com.senior.scrollstop.data.Box
+import com.senior.scrollstop.data.Premium
+import com.senior.scrollstop.data.TabCandidate
+import com.senior.scrollstop.data.TabFinder
 import com.senior.scrollstop.data.EjectAction
 import com.senior.scrollstop.data.EjectPlan
 import com.senior.scrollstop.data.PauseRules
@@ -19,6 +25,7 @@ import com.senior.scrollstop.data.ShortFormFeature
 import com.senior.scrollstop.data.ShortFormFeatures
 import com.senior.scrollstop.ui.InterceptActivity
 import com.senior.scrollstop.ui.PauseOverlay
+import com.senior.scrollstop.ui.TabCover
 import com.senior.scrollstop.ui.quizFor
 
 /**
@@ -33,6 +40,11 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private lateinit var store: BlockerStore
     private lateinit var overlay: PauseOverlay
+    private lateinit var tabCover: TabCover
+
+    /** Premium check, cached per licence key so the signature isn't verified on every event. */
+    private var checkedLicense: String? = null
+    private var premium = false
     private val handler = Handler(Looper.getMainLooper())
 
     private var foregroundPackage: String? = null
@@ -61,6 +73,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         store = BlockerStore(this)
         overlay = PauseOverlay(this)
+        tabCover = TabCover(this)
         instance = this
     }
 
@@ -89,6 +102,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         foregroundPackage = pkg
         handler.removeCallbacks(expiryCheck)
+        if (pkg != packageName) updateTabCover()
         // Our own pause screen is on top: keep the guarded app as the logical foreground.
         if (pkg == packageName) return
         handler.removeCallbacks(featureExpiryCheck)
@@ -123,6 +137,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         val elapsed = SystemClock.elapsedRealtime()
         if (!force && elapsed - lastFeatureScanAt < FEATURE_SCAN_INTERVAL_MS) return
         lastFeatureScanAt = elapsed
+        updateTabCover()
 
         val feature = detectFeature(pkg, enabled) ?: return
         if (feature == ejectingFrom) return
@@ -139,6 +154,59 @@ class BlockerAccessibilityService : AccessibilityService() {
         val timesUp = allowedFeatureInUse == feature.key
         allowedFeatureInUse = null
         intercept(feature.key, timesUp)
+    }
+
+    /**
+     * Premium: keeps a patch over the Reels/Shorts button while that app is in front, and
+     * removes it everywhere else. The button moves (keyboard, rotation), so this runs on each scan.
+     */
+    private fun updateTabCover() {
+        val pkg = foregroundPackage
+        val feature = ShortFormFeatures.ALL.firstOrNull { it.packageName == pkg }
+        if (feature == null || feature.key !in store.enabledFeatures || !store.hideFeedTabs || !hasPremium()) {
+            tabCover.hide()
+            return
+        }
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != pkg) return
+        val box = findFeedTab(root, feature)
+        if (box == null) {
+            tabCover.hide()
+            return
+        }
+        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val color = (if (dark) feature.tabBarDark else feature.tabBarLight).toInt()
+        tabCover.cover(Rect(box.left, box.top, box.right, box.bottom), color)
+    }
+
+    private fun findFeedTab(root: AccessibilityNodeInfo, feature: ShortFormFeature): Box? {
+        fun candidate(node: AccessibilityNodeInfo, byLabel: Boolean): TabCandidate {
+            // Cover the whole button, not just its icon.
+            var target: AccessibilityNodeInfo = node
+            var parent = node.parent
+            while (!target.isClickable && parent != null) {
+                target = parent
+                parent = parent.parent
+            }
+            val rect = Rect().also(target::getBoundsInScreen)
+            return TabCandidate(Box(rect.left, rect.top, rect.right, rect.bottom), node.isVisibleToUser, byLabel)
+        }
+        val byId = feature.fullTabViewIds.flatMap { root.findAccessibilityNodeInfosByViewId(it) }.map { candidate(it, false) }
+        val byLabel = feature.tabLabels.flatMap { label ->
+            root.findAccessibilityNodeInfosByText(label)
+                .filter { it.contentDescription?.toString().equals(label, true) || it.text?.toString().equals(label, true) }
+                .map { candidate(it, true) }
+        }
+        return TabFinder.pick(byId + byLabel, resources.displayMetrics.heightPixels)
+    }
+
+    private fun hasPremium(): Boolean {
+        val token = store.licenseToken
+        if (token != checkedLicense) {
+            checkedLicense = token
+            premium = Premium.isUnlocked(store)
+        }
+        return premium
     }
 
     private fun detectFeature(pkg: String, enabled: Set<String>): ShortFormFeature? {
@@ -260,6 +328,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         if (::overlay.isInitialized) overlay.hide()
+        if (::tabCover.isInitialized) tabCover.hide()
         if (instance === this) instance = null
         super.onDestroy()
     }

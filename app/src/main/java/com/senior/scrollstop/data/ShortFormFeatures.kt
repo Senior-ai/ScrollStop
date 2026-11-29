@@ -14,11 +14,23 @@ data class ShortFormFeature(
     val playerViewIds: List<String>,
     /** The app's own Home tab, tapped to leave the feed when Back doesn't. Empty if unknown. */
     val homeTabViewIds: List<String> = emptyList(),
+    /** The feed's own button in the tab bar, covered when "Hide the buttons" is on. */
+    val tabViewIds: List<String> = emptyList(),
+    /**
+     * Fallback when the tab has no stable view ID: its accessibility label, matched only on
+     * buttons in the bottom bar.
+     */
+    val tabLabels: List<String> = emptyList(),
+    /** The app's tab-bar background in light and dark mode (ARGB), so the cover blends in. */
+    val tabBarLight: Long = 0xFFFFFFFF,
+    val tabBarDark: Long = 0xFF000000,
 ) {
     /** IDs in the form the accessibility API expects: `package:id/name`. */
     val fullViewIds: List<String> get() = playerViewIds.map { "$packageName:id/$it" }
 
     val fullHomeTabViewIds: List<String> get() = homeTabViewIds.map { "$packageName:id/$it" }
+
+    val fullTabViewIds: List<String> get() = tabViewIds.map { "$packageName:id/$it" }
 }
 
 object ShortFormFeatures {
@@ -36,6 +48,8 @@ object ShortFormFeatures {
             "clips_viewer_container",
         ),
         homeTabViewIds = listOf("feed_tab"),
+        tabViewIds = listOf("clips_tab"),
+        tabLabels = listOf("Reels"),
     )
 
     val YOUTUBE_SHORTS = ShortFormFeature(
@@ -48,6 +62,8 @@ object ShortFormFeatures {
             "reel_watch_player",
             "reel_progress_bar",
         ),
+        tabLabels = listOf("Shorts"),
+        tabBarDark = 0xFF0F0F0F,
     )
 
     val ALL = listOf(INSTAGRAM_REELS, YOUTUBE_SHORTS)

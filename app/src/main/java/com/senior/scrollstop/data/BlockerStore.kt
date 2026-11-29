@@ -36,6 +36,16 @@ class BlockerStore(context: Context) {
         get() = QuizTopic.byKey(prefs.getString(KEY_TOPIC, null))
         set(value) = prefs.edit().putString(KEY_TOPIC, value.key).apply()
 
+    /** Premium: cover the Reels/Shorts buttons so the feed can't be opened from the tab bar. */
+    var hideFeedTabs: Boolean
+        get() = prefs.getBoolean(KEY_HIDE_TABS, false)
+        set(value) = prefs.edit().putBoolean(KEY_HIDE_TABS, value).apply()
+
+    /** The Premium licence key the user entered, if any. Checked by [Premium]. */
+    var licenseToken: String?
+        get() = prefs.getString(KEY_LICENSE, null)
+        set(value) = prefs.edit().putString(KEY_LICENSE, value?.trim()).apply()
+
     /** Quiz decks the user imported or wrote. */
     val decks = DeckStore(context)
 
@@ -109,6 +119,8 @@ class BlockerStore(context: Context) {
         private const val KEY_GUARDED = "guarded"
         private const val KEY_FEATURES = "features"
         private const val KEY_MODE = "pause_mode"
+        private const val KEY_HIDE_TABS = "hide_feed_tabs"
+        private const val KEY_LICENSE = "license"
         private const val KEY_TOPIC = "quiz_topic"
         private const val KEY_PAUSE = "pause_seconds"
         private const val KEY_PROGRESSIVE = "progressive"

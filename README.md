@@ -46,6 +46,11 @@ it was signed with a different key, so Android won't install over it.
   Choosing "No" gets you out of the feed: Back first, then Instagram's Home tab, then the
   phone's home screen if you're somehow still in it. The video behind the pause
   screen is paused while you decide.
+- **Hide the Reels and Shorts buttons** (Premium, $4.99 a month): covers the button in
+  Instagram's and YouTube's tab bar with a patch in the bar's colour, so it can't be tapped.
+  Android doesn't let one app change another's screen, so covering is the closest thing to
+  removing it. Reels or Shorts reached another way (a shared link, the feed) still get the pause.
+  Premium isn't on sale yet; it's unlocked with a licence key.
 - **Breathing pause** before every guarded app (3–20 s, your choice).
 - **Or a quiz instead:** answer a multiple-choice question before you can carry on. Topics:
   mental maths, world capitals, English vocabulary, science basics, or **your own decks** for

@@ -70,6 +70,8 @@ import com.senior.scrollstop.data.AppInfo
 import com.senior.scrollstop.data.BlockerStore
 import com.senior.scrollstop.data.InstalledApps
 import com.senior.scrollstop.data.Deck
+import com.senior.scrollstop.data.License
+import com.senior.scrollstop.data.Premium
 import com.senior.scrollstop.data.MyCard
 import com.senior.scrollstop.data.PauseMode
 import com.senior.scrollstop.data.PauseRules
@@ -151,6 +153,8 @@ private fun MainScreen(store: BlockerStore) {
                 features = store.enabledFeatures
             }
         }
+        item { Hairline() }
+        item { HideButtonsRow(store) }
 
         section("The pause", null)
         item { PauseSettings(store) }
@@ -524,6 +528,92 @@ private fun AddCardDialog(deckName: String, onDismiss: () -> Unit, onAdd: (MyCar
                 enabled = question.isNotBlank() && answer.isNotBlank(),
             ) { Text("Add") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Premium: cover the Reels and Shorts buttons, with licence entry when locked. */
+@Composable
+private fun HideButtonsRow(store: BlockerStore) {
+    var license by remember { mutableStateOf(Premium.license(store)) }
+    var unlocked by remember { mutableStateOf(Premium.isUnlocked(store)) }
+    var hide by remember { mutableStateOf(store.hideFeedTabs) }
+    var entering by remember { mutableStateOf(false) }
+
+    SwitchRow(
+        title = "Hide the Reels and Shorts buttons",
+        subtitle = "Covers the tab so it can't be tapped. Reels you reach another way still get the pause.",
+        checked = hide && unlocked,
+        divider = false,
+    ) { on ->
+        if (unlocked) {
+            hide = on
+            store.hideFeedTabs = on
+        } else {
+            entering = true
+        }
+    }
+    Row(
+        Modifier.padding(start = Gutter, end = Gutter - 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val current = license
+        Text(
+            when {
+                unlocked && current != null && current.isLifetime -> "Premium: lifetime licence for ${current.name}"
+                unlocked && current != null -> "Premium: ${current.plan} licence for ${current.name}"
+                current != null -> "Premium: this licence has expired"
+                else -> "Premium · ${Premium.PRICE}"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { entering = true }) {
+            Text(if (current == null) "Enter licence key" else "Change key", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    if (entering) {
+        LicenseDialog(
+            onDismiss = { entering = false },
+            onSave = { token ->
+                store.licenseToken = token
+                license = Premium.license(store)
+                unlocked = Premium.isUnlocked(store)
+                if (unlocked && !hide) {
+                    hide = true
+                    store.hideFeedTabs = true
+                }
+                entering = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun LicenseDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var key by remember { mutableStateOf("") }
+    val parsed = remember(key) { License.parse(key) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Enter your licence key") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(key, { key = it.trim() }, label = { Text("Licence key") }, placeholder = { Text("SS1.…") })
+                Text(
+                    when {
+                        key.isBlank() -> "Premium isn't on sale yet. If you were given a key, paste it here."
+                        parsed == null -> "That key isn't valid. Check it was copied in full."
+                        parsed.isLifetime -> "Lifetime licence for ${parsed.name}."
+                        else -> "${parsed.plan.replaceFirstChar { it.uppercase() }} licence for ${parsed.name}."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(key) }, enabled = parsed != null) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
