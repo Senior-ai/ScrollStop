@@ -50,7 +50,7 @@ data class License(val name: String, val plan: String, val expiresAt: Long) {
 
 /** Features that need ScrollStop Premium. */
 object Premium {
-    const val PRICE = "$4.99 a month"
+    const val PRICE = "$2.99 a month"
 
     fun license(store: BlockerStore): License? = store.licenseToken?.let(License::parse)
 

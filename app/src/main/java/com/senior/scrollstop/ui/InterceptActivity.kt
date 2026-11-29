@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import com.senior.scrollstop.data.BlockerStore
 import com.senior.scrollstop.data.InstalledApps
 import com.senior.scrollstop.data.PauseRules
+import com.senior.scrollstop.data.Premium
 import com.senior.scrollstop.data.ShortFormFeatures
 import com.senior.scrollstop.service.BlockerAccessibilityService
 
@@ -63,6 +64,7 @@ class InterceptActivity : ComponentActivity() {
                 request?.let { r ->
                     key(r.nonce) {
                         val quiz = remember { quizFor(store, r.attempts) }
+                        val blocked = remember { watchBlocked(store, r.key, r.label, Premium.isUnlocked(store)) }
                         InterceptScreen(
                             label = r.label,
                             isFeature = r.isFeature,
@@ -72,6 +74,7 @@ class InterceptActivity : ComponentActivity() {
                             onLeave = { leave(r) },
                             onAllow = { minutes -> allow(r, minutes) },
                             quiz = quiz,
+                            watchBlocked = blocked,
                         )
                     }
                 }
@@ -125,6 +128,7 @@ class InterceptActivity : ComponentActivity() {
 
     private fun allow(r: Request, minutes: Int) {
         store.allow(r.key, System.currentTimeMillis() + minutes * 60_000L)
+        store.recordSession(r.key, minutes)
         if (!r.isFeature) {
             packageManager.getLaunchIntentForPackage(r.key)?.let {
                 startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

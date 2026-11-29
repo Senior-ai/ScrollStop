@@ -51,6 +51,10 @@ import com.senior.scrollstop.data.PauseMode
 import com.senior.scrollstop.data.PauseRules
 import com.senior.scrollstop.data.QuizBank
 import com.senior.scrollstop.data.QuizTopic
+import com.senior.scrollstop.data.WatchDecision
+import com.senior.scrollstop.data.WatchRules
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import com.senior.scrollstop.data.QuizQuestion
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -85,6 +89,8 @@ internal fun InterceptScreen(
     onLeave: () -> Unit,
     onAllow: (minutes: Int) -> Unit,
     quiz: QuizConfig? = null,
+    /** Why watching isn't offered right now (Premium strict hours or daily limit), if so. */
+    watchBlocked: String? = null,
     startPhase: Phase? = null,
 ) {
     val warmUp = if (quiz != null) Phase.Quiz else Phase.Breathing
@@ -133,10 +139,11 @@ internal fun InterceptScreen(
             when (phase) {
                 Phase.Breathing -> Breathing(remaining, inhale)
                 Phase.Quiz -> if (quiz != null) Quiz(quiz, leaveText(label, isFeature), onLeave, onPassed = { phase = Phase.Choice })
-                Phase.Choice -> Choice(label, isFeature, onLeave, onAllow)
+                Phase.Choice -> Choice(label, isFeature, onLeave, onAllow, watchBlocked)
                 Phase.TimesUp -> TimesUp(label, isFeature, onLeave, onMore = { phase = warmUp })
             }
-            if (phase != Phase.Breathing) Spacer(Modifier.height(restHeight + 24.dp))
+            // Keep clear of the resting tide, including its back swell.
+            if (phase != Phase.Breathing) Spacer(Modifier.height(restHeight + 56.dp))
         }
     }
 }
@@ -153,7 +160,13 @@ private fun Breathing(remaining: Int, inhale: Boolean) {
 }
 
 @Composable
-private fun ColumnScope.Choice(label: String, isFeature: Boolean, onLeave: () -> Unit, onAllow: (Int) -> Unit) {
+private fun ColumnScope.Choice(
+    label: String,
+    isFeature: Boolean,
+    onLeave: () -> Unit,
+    onAllow: (Int) -> Unit,
+    watchBlocked: String?,
+) {
     Spacer(Modifier.weight(1f))
     Text(
         if (isFeature) "Still want to scroll?" else "Still want to open $label?",
@@ -162,6 +175,14 @@ private fun ColumnScope.Choice(label: String, isFeature: Boolean, onLeave: () ->
     Spacer(Modifier.height(28.dp))
     PrimaryAction(leaveText(label, isFeature), onLeave)
     Spacer(Modifier.height(20.dp))
+    if (watchBlocked != null) {
+        Text(
+            watchBlocked,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
     Text(
         if (isFeature) "Or watch for" else "Or open it for",
         style = MaterialTheme.typography.bodyLarge,
@@ -365,3 +386,22 @@ internal fun quizFor(store: BlockerStore, attempts: Int): QuizConfig? {
         question
     }
 }
+
+/**
+ * Premium strict hours and daily limit, as the sentence shown instead of "watch for…", or null
+ * when watching is allowed.
+ */
+internal fun watchBlocked(store: BlockerStore, key: String, label: String, premium: Boolean): String? =
+    when (val decision = WatchRules.decide(
+        premium = premium,
+        now = LocalDateTime.now(),
+        strictHours = store.strictHours,
+        dailyLimit = store.dailyLimit,
+        sessionsToday = store.sessionsToday(key),
+    )) {
+        WatchDecision.Allowed -> null
+        is WatchDecision.StrictHoursOn -> "Strict hours until ${decision.until.format(DateTimeFormatter.ofPattern("HH:mm"))}. No watching now."
+        is WatchDecision.LimitReached ->
+            "That's your ${if (decision.limit == 1) "one session" else "${decision.limit} sessions"} of $label today. Back tomorrow."
+    }
+

@@ -46,11 +46,16 @@ it was signed with a different key, so Android won't install over it.
   Choosing "No" gets you out of the feed: Back first, then Instagram's Home tab, then the
   phone's home screen if you're somehow still in it. The video behind the pause
   screen is paused while you decide.
-- **Hide the Reels and Shorts buttons** (Premium, $4.99 a month): covers the button in
-  Instagram's and YouTube's tab bar with a patch in the bar's colour, so it can't be tapped.
-  Android doesn't let one app change another's screen, so covering is the closest thing to
-  removing it. Reels or Shorts reached another way (a shared link, the feed) still get the pause.
-  Premium isn't on sale yet; it's unlocked with a licence key.
+- **Premium** ($2.99 a month on Google Play, or a licence key):
+  - **Hide the Reels and Shorts buttons:** covers the button in Instagram's and YouTube's tab bar
+    with a patch in the bar's colour, so it can't be tapped. Android doesn't let one app change
+    another's screen, so covering is the closest thing to removing it. Reels or Shorts reached
+    another way (a shared link, the feed) still get the pause.
+  - **Daily limit:** how many times a day you can choose to watch each feed or app; after that
+    the pause only offers "Take me out" until tomorrow.
+  - **Strict hours:** time windows (say 23:00–07:00, or work hours on weekdays) when watching
+    isn't offered at all.
+  - **This week:** pauses, times you said no and minutes you chose to watch, day by day.
 - **Breathing pause** before every guarded app (3–20 s, your choice).
 - **Or a quiz instead:** answer a multiple-choice question before you can carry on. Topics:
   mental maths, world capitals, English vocabulary, science basics, or **your own decks** for
@@ -79,6 +84,10 @@ Shorts player by its view ID (for example `clips_viewer_view_pager` and `reel_re
 doesn't read any text. If an app update renames those views, the pause stops appearing for that
 feed. Add the new ID to `ShortFormFeatures.kt` and rebuild. You can find it with Android Studio's
 Layout Inspector, or with `adb shell uiautomator dump`.
+
+- **Diagnostics** (in the footer of the main screen): a live status strip over other apps and an
+  event log showing exactly what ScrollStop sees, with a Share report button. Use it to check
+  Reels/Shorts detection on your phone.
 
 ## How it works
 

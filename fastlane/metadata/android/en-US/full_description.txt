@@ -16,7 +16,10 @@ WHAT IT DOES
 
 PREMIUM
 • Hide the Reels and Shorts buttons: covers the button in the tab bar so the feed can't be opened from there
-• $4.99 a month through Google Play. Cancel any time in Google Play.
+• Daily limit: decide how many times a day you can choose to watch; after that, only "Take me out"
+• Strict hours: no watching at all during work hours, late at night, or whenever you choose
+• This week: your pauses, the times you said no, and the minutes you chose to watch, day by day
+• $2.99 a month through Google Play. Cancel any time in Google Play.
 
 PRIVATE BY DESIGN
 ScrollStop has no internet access. No account, no ads, no analytics, no tracking. Nothing you do leaves your phone.

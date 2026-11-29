@@ -29,12 +29,19 @@ It does not read what you type, your messages, posts, comments or videos.
 
 ## What ScrollStop stores
 
-Only on your phone, in the app's private storage: your settings, today's pause counters (reset
-daily), quiz decks you import, and a Premium licence key if you enter one. This data is excluded
+Only on your phone, in the app's private storage: your settings, today's pause counters, a
+60-day history of daily totals (pauses, times you said no, minutes you chose to watch), quiz
+decks you import, and a Premium licence key if you enter one. This data is excluded
 from cloud backups and device transfers. Uninstalling ScrollStop deletes it.
 
 Quiz decks are imported only when you paste text, pick a file with Android's file picker, or
 share content to ScrollStop, and only after you tap Import.
+
+## Diagnostics
+
+The Diagnostics screen keeps a short log, in memory only, of which app was in front, whether
+Reels or Shorts was detected, and what ScrollStop did. It contains no screen content. It leaves
+your phone only if you tap Share report and choose where to send it.
 
 ## Purchases
 

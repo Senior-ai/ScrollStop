@@ -68,21 +68,44 @@ object PlayStore {
         }
     }
 
-    /** The localised price, e.g. "$4.99", as Google Play will charge it. */
+    /**
+     * What Google Play will charge, localised: "Try free for 7 days, then $2.99 a month" when the
+     * user is eligible for a trial offer, otherwise "$2.99 a month".
+     */
     fun price(context: Context, onPrice: (String) -> Unit) {
         details(context) { details ->
-            val price = details.subscriptionOfferDetails?.firstOrNull { it.basePlanId == Subscription.BASE_PLAN_ID }
-                ?.pricingPhases?.pricingPhaseList?.lastOrNull()?.formattedPrice
-            if (price != null) main.post { onPrice(price) }
+            val offer = bestOffer(details) ?: return@details
+            val phases = offer.pricingPhases.pricingPhaseList
+            val price = phases.lastOrNull()?.formattedPrice ?: return@details
+            val trialDays = phases.firstOrNull { it.priceAmountMicros == 0L }?.billingPeriod?.let(::days)
+            val text = if (trialDays != null) "Try free for $trialDays days, then $price a month" else "$price a month"
+            main.post { onPrice(text) }
         }
+    }
+
+    /**
+     * The offer to sell: a free trial if Google offers this user one (Play only returns offers the
+     * user is eligible for), else the plain monthly base plan.
+     */
+    private fun bestOffer(details: ProductDetails): ProductDetails.SubscriptionOfferDetails? {
+        val offers = details.subscriptionOfferDetails.orEmpty().filter { it.basePlanId == Subscription.BASE_PLAN_ID }
+        return offers.firstOrNull { offer -> offer.pricingPhases.pricingPhaseList.any { it.priceAmountMicros == 0L } }
+            ?: offers.firstOrNull { it.offerId == null }
+            ?: offers.firstOrNull()
+    }
+
+    /** ISO-8601 period ("P7D", "P1W", "P1M") to whole days. */
+    private fun days(period: String): Int? {
+        val match = Regex("P(\\d+)([DWM])").matchEntire(period) ?: return null
+        val n = match.groupValues[1].toInt()
+        return when (match.groupValues[2]) { "D" -> n; "W" -> n * 7; else -> n * 30 }
     }
 
     /** Opens Google Play's subscription sheet. */
     fun buy(activity: Activity, onUpdate: () -> Unit) {
         onPurchase = onUpdate
         details(activity) { details ->
-            val offer = details.subscriptionOfferDetails?.firstOrNull { it.basePlanId == Subscription.BASE_PLAN_ID }
-                ?: return@details
+            val offer = bestOffer(details) ?: return@details
             val params = BillingFlowParams.newBuilder()
                 .setProductDetailsParamsList(
                     listOf(

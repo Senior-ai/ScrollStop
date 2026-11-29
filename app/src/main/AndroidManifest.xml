@@ -46,6 +46,10 @@
             android:taskAffinity="com.senior.scrollstop.intercept"
             android:theme="@style/Theme.ScrollStop.Intercept" />
 
+        <activity
+            android:name=".ui.DiagnosticsActivity"
+            android:exported="false" />
+
         <!--
             Share → ScrollStop for quiz decks. Shared text or files only fill a preview; nothing is
             saved until the user taps Import. Allowlisted in checkPermissions.

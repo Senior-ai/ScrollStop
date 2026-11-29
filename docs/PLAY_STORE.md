@@ -60,7 +60,12 @@ can install it on your own phone right away.
 | Name | ScrollStop Premium |
 | Base plan ID | `monthly` |
 | Type | Auto-renewing, billing period 1 month |
-| Price | $4.99 USD (let Play set prices for other countries) |
+| Price | $2.99 USD (let Play set prices for other countries) |
+
+**Optional free trial:** in the subscription, **Add offer** on the `monthly` base plan → offer
+ID e.g. `free-trial` → eligibility *New customer acquisition* → phase *Free trial*, 7 days →
+Activate. The app finds it automatically and shows "Try free for 7 days, then $2.99 a month",
+and Google only shows it to people who haven't had it before.
 
 **Activate** the base plan. Play only lets you create subscriptions after a build that uses Play
 Billing has been uploaded (step 4).
@@ -76,9 +81,10 @@ lifetime licence key also unlocks Premium in the Play build.
 **Ads:** No, the app doesn't contain ads.
 
 **App access:** "All or some functionality is restricted". Add one instruction set:
-> Premium ("Hide the Reels and Shorts buttons") needs a subscription. To review it without
-> paying: open ScrollStop → Reels & Shorts → tap "Have a licence key?" → paste the key below →
-> Save. Accessibility must be switched on for ScrollStop (the app walks you through it).
+> Premium (hiding the Reels and Shorts buttons, daily limit, strict hours, weekly chart) needs a
+> subscription. To review it without paying: open ScrollStop → Premium → tap "Have a licence
+> key?" → paste the key below → Save. Accessibility must be switched on for ScrollStop (the app
+> walks you through it).
 >
 > Licence key: *(paste the contents of `play-review-license.txt`)*
 

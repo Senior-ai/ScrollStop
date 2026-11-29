@@ -26,6 +26,8 @@ import com.senior.scrollstop.data.ShortFormFeature
 import com.senior.scrollstop.data.ShortFormFeatures
 import com.senior.scrollstop.ui.InterceptActivity
 import com.senior.scrollstop.ui.PauseOverlay
+import com.senior.scrollstop.ui.StatusHud
+import com.senior.scrollstop.ui.watchBlocked
 import com.senior.scrollstop.ui.TabCover
 import com.senior.scrollstop.ui.quizFor
 
@@ -42,6 +44,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     private lateinit var store: BlockerStore
     private lateinit var overlay: PauseOverlay
     private lateinit var tabCover: TabCover
+    private lateinit var hud: StatusHud
 
     /** Premium check, cached per licence key so the signature isn't verified on every event. */
     private var checkedLicense: String? = null
@@ -75,6 +78,10 @@ class BlockerAccessibilityService : AccessibilityService() {
         store = BlockerStore(this)
         overlay = PauseOverlay(this)
         tabCover = TabCover(this)
+        hud = StatusHud(this)
+        hud.setShown(store.showStatusHud)
+        Diagnostics.update { it.copy(connected = true) }
+        Diagnostics.event("Service connected")
         // Play build: pick up renewals, cancellations and expiries.
         PlayStore.refresh(this)
         instance = this
@@ -91,6 +98,8 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private fun onWindowChanged(pkg: String) {
         if (isOverlayPackage(pkg)) return
+        // Coming back from ScrollStop's settings is when this may have been switched.
+        hud.setShown(store.showStatusHud)
         if (::overlay.isInitialized && overlay.isShowing) {
             // Our own overlay, or the app underneath redrawing: nothing changed for the user.
             if (pkg == packageName || pkg == overlay.coveredPackage) return
@@ -104,6 +113,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
 
         foregroundPackage = pkg
+        Diagnostics.update { it.copy(foreground = pkg, feedSeen = null, matchedId = null) }
         handler.removeCallbacks(expiryCheck)
         if (pkg != packageName) updateTabCover()
         // Our own pause screen is on top: keep the guarded app as the logical foreground.
@@ -144,7 +154,10 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         val feature = detectFeature(pkg, enabled) ?: return
         if (feature == ejectingFrom) return
-        if (feature.key == quietFeatureKey && elapsed < quietUntil) return
+        if (feature.key == quietFeatureKey && elapsed < quietUntil) {
+            Diagnostics.event("${feature.label} seen during the quiet period after leaving; ignored")
+            return
+        }
 
         val now = System.currentTimeMillis()
         val allowedUntil = store.allowedUntil(feature.key)
@@ -168,6 +181,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         val feature = ShortFormFeatures.ALL.firstOrNull { it.packageName == pkg }
         if (feature == null || feature.key !in store.enabledFeatures || !store.hideFeedTabs || !hasPremium()) {
             tabCover.hide()
+            Diagnostics.update { it.copy(tab = if (feature == null) null else "not hiding (off or no Premium)", coverShowing = false) }
             return
         }
         val root = rootInActiveWindow ?: return
@@ -175,12 +189,17 @@ class BlockerAccessibilityService : AccessibilityService() {
         val box = findFeedTab(root, feature)
         if (box == null) {
             tabCover.hide()
+            Diagnostics.update { it.copy(tab = "not found", coverShowing = false) }
             return
         }
         val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val color = (if (dark) feature.tabBarDark else feature.tabBarLight).toInt()
         tabCover.cover(Rect(box.left, box.top, box.right, box.bottom), color)
+        Diagnostics.update { it.copy(tab = "${lastTabMatch} at ${box.left},${box.top} ${box.width}×${box.height}", coverShowing = true) }
     }
+
+    /** How the tab was found last time, for diagnostics. */
+    private var lastTabMatch = ""
 
     private fun findFeedTab(root: AccessibilityNodeInfo, feature: ShortFormFeature): Box? {
         fun candidate(node: AccessibilityNodeInfo, byLabel: Boolean): TabCandidate {
@@ -200,7 +219,13 @@ class BlockerAccessibilityService : AccessibilityService() {
                 .filter { it.contentDescription?.toString().equals(label, true) || it.text?.toString().equals(label, true) }
                 .map { candidate(it, true) }
         }
-        return TabFinder.pick(byId + byLabel, resources.displayMetrics.heightPixels)
+        val picked = TabFinder.pick(byId + byLabel, resources.displayMetrics.heightPixels)
+        lastTabMatch = when {
+            picked == null -> ""
+            byId.any { it.box == picked } -> "id ${feature.tabViewIds.joinToString("/")}"
+            else -> "label “${feature.tabLabels.joinToString("/")}”"
+        }
+        return picked
     }
 
     private fun hasPremium(): Boolean {
@@ -215,9 +240,15 @@ class BlockerAccessibilityService : AccessibilityService() {
     private fun detectFeature(pkg: String, enabled: Set<String>): ShortFormFeature? {
         val root = rootInActiveWindow ?: return null
         if (root.packageName?.toString() != pkg) return null
-        return ShortFormFeatures.detect(pkg, enabled) { id ->
-            root.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser }
+        var matched: String? = null
+        val feature = ShortFormFeatures.detect(pkg, enabled) { id ->
+            root.findAccessibilityNodeInfosByViewId(id).any { it.isVisibleToUser }.also { if (it) matched = id }
         }
+        val seen = Diagnostics.status.feedSeen
+        Diagnostics.update { it.copy(feedSeen = feature?.label, matchedId = matched?.substringAfter(":id/")) }
+        if (feature != null && seen == null) Diagnostics.event("${feature.label} on screen (${matched?.substringAfter(":id/")})")
+        if (feature == null && seen != null) Diagnostics.event("$seen left the screen")
+        return feature
     }
 
     /** Shows the pause screen for an app package or a feature key. */
@@ -230,6 +261,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         val attempts = if (timesUp) store.attemptsToday(key) else store.recordAttempt(key)
         val feature = ShortFormFeatures.byKey(key)
+        Diagnostics.event("Pause shown for ${feature?.label ?: key}" + if (timesUp) " (time's up)" else " (attempt $attempts today)")
         if (feature != null) {
             showFeaturePause(feature, attempts, timesUp)
         } else {
@@ -251,20 +283,27 @@ class BlockerAccessibilityService : AccessibilityService() {
             onLeave = { declineFeature(feature) },
             onAllow = { minutes -> allowFeature(feature, minutes) },
             quiz = quizFor(store, attempts),
+            watchBlocked = watchBlocked(store, feature.key, feature.label, hasPremium()),
         )
+        Diagnostics.update { it.copy(pauseShowing = true) }
     }
 
     private fun declineFeature(feature: ShortFormFeature) {
         if (!overlay.isShowing) return
         store.recordResisted(feature.key)
         overlay.hide()
+        Diagnostics.update { it.copy(pauseShowing = false) }
+        Diagnostics.event("Said no to ${feature.label}; leaving the feed")
         ejectFrom(feature.key)
     }
 
     private fun allowFeature(feature: ShortFormFeature, minutes: Int) {
         if (!overlay.isShowing) return
         store.allow(feature.key, System.currentTimeMillis() + minutes * 60_000L)
+        store.recordSession(feature.key, minutes)
         overlay.hide()
+        Diagnostics.update { it.copy(pauseShowing = false) }
+        Diagnostics.event("Watching ${feature.label} for $minutes min")
         // Starts the timer for the "time's up" screen.
         scanForFeature(force = true)
     }
@@ -293,6 +332,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             feedOnScreen = inFront && detectFeature(feature.packageName, setOf(feature.key)) != null,
             hasHomeTab = feature.homeTabViewIds.isNotEmpty(),
         )
+        if (action != EjectAction.Wait) Diagnostics.event("Leaving ${feature.label}: ${action.name}")
         when (action) {
             EjectAction.Wait -> ejectWaits++
             EjectAction.Back -> performGlobalAction(GLOBAL_ACTION_BACK)
@@ -332,6 +372,9 @@ class BlockerAccessibilityService : AccessibilityService() {
         handler.removeCallbacksAndMessages(null)
         if (::overlay.isInitialized) overlay.hide()
         if (::tabCover.isInitialized) tabCover.hide()
+        if (::hud.isInitialized) hud.hide()
+        Diagnostics.update { Diagnostics.Status() }
+        Diagnostics.event("Service stopped")
         if (instance === this) instance = null
         super.onDestroy()
     }

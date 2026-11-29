@@ -98,6 +98,12 @@ open class ScreenshotTest {
         QuizQuestion("What's the capital of Portugal?", listOf("Madrid", "Lisbon", "Porto", "Rome"), answerIndex = 1)
     }
 
+    @Test @Config(qualifiers = "+night")
+    fun pauseLimitReachedDark() = capturePause(
+        "pause-limit-dark", Phase.Choice, "Instagram Reels", isFeature = true,
+        watchBlocked = "That's your 3 sessions of Instagram Reels today. Back tomorrow.",
+    )
+
     private fun capturePause(
         name: String,
         phase: Phase,
@@ -105,6 +111,7 @@ open class ScreenshotTest {
         isFeature: Boolean,
         atMs: Long = 1_500,
         quiz: QuizConfig? = null,
+        watchBlocked: String? = null,
     ) {
         // The tide drifts forever, so drive the clock by hand instead of waiting for idle.
         compose.mainClock.autoAdvance = false
@@ -119,6 +126,7 @@ open class ScreenshotTest {
                     onLeave = {},
                     onAllow = {},
                     quiz = quiz,
+                    watchBlocked = watchBlocked,
                     startPhase = phase,
                 )
             }

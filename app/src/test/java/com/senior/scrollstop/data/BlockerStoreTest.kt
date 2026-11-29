@@ -68,4 +68,37 @@ class BlockerStoreTest {
         assertEquals("My cards", deck?.name)
         assertEquals(listOf(MyCard("hola", "hello"), MyCard("perro", "dog")), deck?.cards)
     }
+
+    @Test
+    fun sessionsCountTowardTheDailyLimitAndMinutesAddUp() {
+        store.recordSession("feature:instagram_reels", 5)
+        store.recordSession("feature:instagram_reels", 1)
+        assertEquals(2, store.sessionsToday("feature:instagram_reels"))
+        assertEquals(0, store.sessionsToday("feature:youtube_shorts"))
+        assertEquals(6, store.today().minutesWatched)
+    }
+
+    @Test
+    fun finishedDaysMoveIntoHistoryAndCountersRestart() {
+        val yesterday = java.time.LocalDate.now().minusDays(1)
+        context.getSharedPreferences("scrollstop", Context.MODE_PRIVATE).edit()
+            .putString("stats_day", yesterday.toString())
+            .putInt("attempts|a", 5).putInt("resisted|a", 3).putInt("minutes|a", 15).putInt("sessions|a", 2)
+            .commit()
+        val week = store.recentDays(7)
+        assertEquals(7, week.size)
+        assertEquals(DayStats(yesterday, 5, 3, 15), week[5])
+        assertEquals(DayStats(java.time.LocalDate.now(), 0, 0, 0), week[6])
+        assertEquals(0, store.sessionsToday("a"))
+    }
+
+    @Test
+    fun limitAndStrictHoursAreSaved() {
+        val nights = StrictHours(23 * 60, 7 * 60, StrictHours.EVERY_DAY)
+        store.dailyLimit = 3
+        store.strictHours = listOf(nights, StrictHours(9 * 60, 17 * 60, StrictHours.WEEKDAYS))
+        val reopened = BlockerStore(context)
+        assertEquals(3, reopened.dailyLimit)
+        assertEquals(listOf(nights, StrictHours(9 * 60, 17 * 60, StrictHours.WEEKDAYS)), reopened.strictHours)
+    }
 }

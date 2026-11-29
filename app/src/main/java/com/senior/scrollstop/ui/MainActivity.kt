@@ -33,7 +33,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.mutableIntStateOf
+import java.time.DayOfWeek
+import java.time.format.DateTimeFormatter
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -76,6 +87,8 @@ import com.senior.scrollstop.data.InstalledApps
 import com.senior.scrollstop.data.Deck
 import com.senior.scrollstop.data.License
 import com.senior.scrollstop.data.Premium
+import com.senior.scrollstop.data.StrictHours
+import com.senior.scrollstop.data.WatchRules
 import com.senior.scrollstop.data.MyCard
 import com.senior.scrollstop.data.PauseMode
 import com.senior.scrollstop.data.PauseRules
@@ -157,8 +170,12 @@ private fun MainScreen(store: BlockerStore) {
                 features = store.enabledFeatures
             }
         }
-        item { Hairline() }
-        item { HideButtonsRow(store) }
+
+        section(
+            "Premium",
+            "Stricter rules for when a pause isn't enough. ${PremiumCopy.trialOrPrice(null)}",
+        )
+        item { PremiumSection(store) }
 
         section("The pause", null)
         item { PauseSettings(store) }
@@ -233,10 +250,14 @@ private fun LazyListScope.section(title: String, description: String?) {
 @Composable
 private fun PrivacyFooter() {
     val context = LocalContext.current
-    TextButton(
-        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL))) },
-        modifier = Modifier.padding(start = Gutter - 12.dp, bottom = 4.dp),
-    ) { Text("Privacy policy", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    Row(Modifier.padding(start = Gutter - 12.dp, bottom = 4.dp)) {
+        TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL))) }) {
+            Text("Privacy policy", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = { context.startActivity(DiagnosticsActivity.intent(context)) }) {
+            Text("Diagnostics", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 const val PRIVACY_POLICY_URL = "https://github.com/Senior-ai/ScrollStop/blob/main/PRIVACY.md"
@@ -593,72 +614,60 @@ private fun AddCardDialog(deckName: String, onDismiss: () -> Unit, onAdd: (MyCar
     )
 }
 
+object PremiumCopy {
+    /** "Try free for 7 days, then $2.99 a month" when Play offers a trial, else the price. */
+    fun trialOrPrice(fromPlay: String?) = fromPlay ?: Premium.PRICE.replaceFirstChar { it.uppercase() } + "."
+}
+
 /**
- * Premium: cover the Reels and Shorts buttons. The Play build sells it as a Google Play
- * subscription; both builds also accept a licence key.
+ * Premium: hide the Reels/Shorts buttons, a daily limit, strict hours and the weekly chart.
+ * The Play build sells it as a Google Play subscription; both builds accept a licence key.
  */
 @Composable
-private fun HideButtonsRow(store: BlockerStore) {
+private fun PremiumSection(store: BlockerStore) {
     val context = LocalContext.current
     var license by remember { mutableStateOf(Premium.license(store)) }
     var unlocked by remember { mutableStateOf(Premium.isUnlocked(store)) }
     var subscribed by remember { mutableStateOf(store.playPremium) }
-    var hide by remember { mutableStateOf(store.hideFeedTabs) }
     var entering by remember { mutableStateOf(false) }
-    var price by remember { mutableStateOf(Premium.PRICE) }
+    var offer by remember { mutableStateOf<String?>(null) }
 
     fun reload() {
         license = Premium.license(store)
         subscribed = store.playPremium
-        val wasUnlocked = unlocked
         unlocked = Premium.isUnlocked(store)
-        // Just bought or redeemed: switch the feature on.
-        if (unlocked && !wasUnlocked && !hide) {
-            hide = true
-            store.hideFeedTabs = true
-        }
     }
 
     LifecycleResumeEffect(Unit) {
         PlayStore.refresh(context, ::reload)
         onPauseOrDispose {}
     }
-    LaunchedEffect(Unit) { PlayStore.price(context) { price = "$it a month" } }
+    LaunchedEffect(Unit) { PlayStore.price(context) { offer = it } }
 
-    SwitchRow(
-        title = "Hide the Reels and Shorts buttons",
-        subtitle = "Covers the tab so it can't be tapped. Reels you reach another way still get the pause.",
-        checked = hide && unlocked,
-        divider = false,
-    ) { on ->
-        when {
-            unlocked -> {
-                hide = on
-                store.hideFeedTabs = on
-            }
-            PlayStore.AVAILABLE -> (context as? Activity)?.let { PlayStore.buy(it, ::reload) }
-            else -> entering = true
-        }
+    /** What tapping a locked Premium control does. */
+    val unlock: () -> Unit = {
+        if (PlayStore.AVAILABLE) (context as? Activity)?.let { PlayStore.buy(it, ::reload) } else entering = true
     }
-    Column(Modifier.padding(start = Gutter, end = Gutter - 8.dp, bottom = 8.dp)) {
+
+    // Status and how to get it.
+    Column(Modifier.padding(start = Gutter, end = Gutter - 8.dp, top = 4.dp, bottom = 4.dp)) {
         val current = license
         Text(
             when {
-                subscribed -> "Premium: subscribed on Google Play"
-                unlocked && current != null && current.isLifetime -> "Premium: lifetime licence for ${current.name}"
-                unlocked && current != null -> "Premium: ${current.plan} licence for ${current.name}"
-                current != null -> "Premium: this licence has expired"
-                else -> "Premium · $price"
+                subscribed -> "Subscribed on Google Play"
+                unlocked && current != null && current.isLifetime -> "Lifetime licence for ${current.name}"
+                unlocked && current != null -> "${current.plan.replaceFirstChar { it.uppercase() }} licence for ${current.name}"
+                current != null -> "This licence has expired"
+                else -> PremiumCopy.trialOrPrice(offer)
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary,
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (PlayStore.AVAILABLE && !unlocked) {
-                Button(
-                    onClick = { (context as? Activity)?.let { PlayStore.buy(it, ::reload) } },
-                    modifier = Modifier.padding(top = 8.dp, end = 8.dp),
-                ) { Text("Subscribe") }
+                Button(onClick = unlock, modifier = Modifier.padding(top = 8.dp, end = 8.dp)) {
+                    Text(if (offer?.startsWith("Try") == true) "Start free trial" else "Subscribe")
+                }
             }
             if (subscribed) {
                 TextButton(onClick = {
@@ -674,6 +683,56 @@ private fun HideButtonsRow(store: BlockerStore) {
             }
         }
     }
+    Hairline()
+
+    // Hide the buttons.
+    var hide by remember { mutableStateOf(store.hideFeedTabs) }
+    SwitchRow(
+        title = "Hide the Reels and Shorts buttons",
+        subtitle = "Covers the tab so it can't be tapped. Reels you reach another way still get the pause.",
+        checked = hide && unlocked,
+        divider = true,
+    ) { on ->
+        if (!unlocked) return@SwitchRow unlock()
+        hide = on
+        store.hideFeedTabs = on
+    }
+
+    // Daily limit.
+    var limit by remember { mutableIntStateOf(store.dailyLimit) }
+    Column(Modifier.padding(horizontal = Gutter, vertical = 14.dp)) {
+        Text("Daily limit", style = MaterialTheme.typography.bodyLarge)
+        Text(
+            "Times a day you can choose to watch each feed or app. After that, only “Take me out”.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WatchRules.DAILY_LIMIT_CHOICES.forEach { choice ->
+                FilterChip(
+                    selected = unlocked && limit == choice,
+                    onClick = {
+                        if (!unlocked) return@FilterChip unlock()
+                        limit = choice
+                        store.dailyLimit = choice
+                    },
+                    label = { Text(if (choice == 0) "Off" else "$choice") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                )
+            }
+        }
+    }
+    Hairline()
+
+    // Strict hours.
+    StrictHoursEditor(store, unlocked, unlock)
+    Hairline()
+
+    // This week.
+    WeekChart(store, unlocked, unlock)
 
     if (entering) {
         LicenseDialog(
@@ -683,6 +742,177 @@ private fun HideButtonsRow(store: BlockerStore) {
                 reload()
                 entering = false
             },
+        )
+    }
+}
+
+@Composable
+private fun StrictHoursEditor(store: BlockerStore, unlocked: Boolean, unlock: () -> Unit) {
+    var windows by remember { mutableStateOf(store.strictHours) }
+    var adding by remember { mutableStateOf(false) }
+    Column(Modifier.padding(start = Gutter, end = Gutter - 12.dp, top = 14.dp, bottom = 8.dp)) {
+        Text("Strict hours", style = MaterialTheme.typography.bodyLarge)
+        Text(
+            "Times when watching isn't offered at all, like work hours or late at night.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (unlocked) {
+            windows.forEachIndexed { index, window ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(describe(window), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    IconButton(onClick = {
+                        windows = windows.filterIndexed { i, _ -> i != index }
+                        store.strictHours = windows
+                    }) { Icon(Icons.Filled.Delete, contentDescription = "Remove ${describe(window)}") }
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = { if (unlocked) adding = true else unlock() },
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.padding(top = 8.dp),
+        ) { Text("Add strict hours", color = MaterialTheme.colorScheme.onSurface) }
+    }
+    if (adding) {
+        StrictHoursDialog(
+            onDismiss = { adding = false },
+            onAdd = { window ->
+                windows = windows + window
+                store.strictHours = windows
+                adding = false
+            },
+        )
+    }
+}
+
+private val shortDays = mapOf(
+    DayOfWeek.MONDAY to "Mon", DayOfWeek.TUESDAY to "Tue", DayOfWeek.WEDNESDAY to "Wed", DayOfWeek.THURSDAY to "Thu",
+    DayOfWeek.FRIDAY to "Fri", DayOfWeek.SATURDAY to "Sat", DayOfWeek.SUNDAY to "Sun",
+)
+
+private fun describe(window: StrictHours): String {
+    val time = DateTimeFormatter.ofPattern("HH:mm")
+    val days = when (window.days) {
+        StrictHours.EVERY_DAY -> "every day"
+        StrictHours.WEEKDAYS -> "weekdays"
+        else -> DayOfWeek.entries.filter { it in window.days }.joinToString(", ") { shortDays.getValue(it) }
+    }
+    return "${window.start.format(time)}–${window.end.format(time)}, $days"
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun StrictHoursDialog(onDismiss: () -> Unit, onAdd: (StrictHours) -> Unit) {
+    val start = rememberTimePickerState(initialHour = 23, initialMinute = 0, is24Hour = true)
+    val end = rememberTimePickerState(initialHour = 7, initialMinute = 0, is24Hour = true)
+    var days by remember { mutableStateOf(StrictHours.EVERY_DAY) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add strict hours") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("From", style = MaterialTheme.typography.titleMedium)
+                TimeInput(state = start)
+                Text("Until", style = MaterialTheme.typography.titleMedium)
+                TimeInput(state = end)
+                Text("On", style = MaterialTheme.typography.titleMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DayOfWeek.entries.forEach { day ->
+                        FilterChip(
+                            selected = day in days,
+                            onClick = { days = if (day in days) days - day else days + day },
+                            label = { Text(shortDays.getValue(day)) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            ),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onAdd(StrictHours(start.hour * 60 + start.minute, end.hour * 60 + end.minute, days)) },
+                enabled = days.isNotEmpty() && (start.hour != end.hour || start.minute != end.minute),
+            ) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Premium: the last 7 days as bars, today on the right. */
+@Composable
+private fun WeekChart(store: BlockerStore, unlocked: Boolean, unlock: () -> Unit) {
+    val days = remember { store.recentDays(7) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !unlocked, onClick = unlock)
+            .padding(horizontal = Gutter, vertical = 14.dp),
+    ) {
+        Text("This week", style = MaterialTheme.typography.bodyLarge)
+        if (!unlocked) {
+            Text(
+                "Pauses, times you said no and minutes you chose to watch, day by day. It's already recording.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@Column
+        }
+        val pauses = days.sumOf { it.pauses }
+        val no = days.sumOf { it.saidNo }
+        val minutes = days.sumOf { it.minutesWatched }
+        Text(
+            "$pauses pauses, said no $no times, chose $minutes minutes of watching.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val max = (days.maxOfOrNull { it.pauses } ?: 0).coerceAtLeast(1)
+        val bar = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+        val saidNo = MaterialTheme.colorScheme.primary
+        Row(
+            Modifier.fillMaxWidth().height(120.dp).padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            days.forEach { day ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) {
+                        // Full bar: pauses. Ember part: times you said no.
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(day.pauses / max.toFloat())
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(bar),
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            if (day.pauses > 0) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .fillMaxHeight(day.saidNo / day.pauses.toFloat())
+                                        .background(saidNo),
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        shortDays.getValue(day.date.dayOfWeek).take(1),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            "Whole bar: pauses. Ember: times you said no.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
         )
     }
 }

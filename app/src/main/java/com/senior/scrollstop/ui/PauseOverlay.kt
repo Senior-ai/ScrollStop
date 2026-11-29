@@ -62,6 +62,7 @@ class PauseOverlay(private val service: AccessibilityService) {
         onLeave: () -> Unit,
         onAllow: (minutes: Int) -> Unit,
         quiz: QuizConfig? = null,
+        watchBlocked: String? = null,
     ) {
         hide()
         this.coveredPackage = coveredPackage
@@ -79,6 +80,7 @@ class PauseOverlay(private val service: AccessibilityService) {
                         onLeave = onLeave,
                         onAllow = onAllow,
                         quiz = quiz,
+                        watchBlocked = watchBlocked,
                     )
                 }
             }
