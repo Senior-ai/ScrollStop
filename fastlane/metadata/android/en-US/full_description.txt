@@ -1,0 +1,28 @@
+ScrollStop puts a short, calm pause between you and the endless video feed.
+
+When you open Instagram Reels or YouTube Shorts, ScrollStop steps in first: a slow breath with a rising and falling tide, then one honest question. Still want to scroll? Take yourself out of the feed, or choose to watch for 1, 5 or 15 minutes. When your time is up, ScrollStop tells you.
+
+Only the feed is paused. Messages, search, your subscriptions and the rest of each app keep working as normal.
+
+WHAT IT DOES
+• Pauses Instagram Reels and YouTube Shorts, wherever you open them from
+• Can also pause whole apps before they open, for apps that are all feed
+• Breathe or quiz: a breathing countdown, or answer a question first
+• Quiz topics: mental maths, world capitals, English vocabulary, science basics, or your own decks
+• Import your own study decks from Quizlet, Anki, a text file, or any chatbot, so every pause teaches you something
+• Optionally harder each time: longer pauses or more questions the more you reopen the same feed
+• Honest counters: how many times you paused today, and how many times you said no
+• Light and dark themes
+
+PREMIUM
+• Hide the Reels and Shorts buttons: covers the button in the tab bar so the feed can't be opened from there
+• $4.99 a month through Google Play. Cancel any time in Google Play.
+
+PRIVATE BY DESIGN
+ScrollStop has no internet access. No account, no ads, no analytics, no tracking. Nothing you do leaves your phone.
+
+ScrollStop uses Android's Accessibility service, which you switch on yourself after an in-app explanation. It uses it only to notice which app is open and whether Reels or Shorts is on screen, to show the pause, and, when you choose to leave, to press Back for you. It never reads what you type or what's in your messages or videos.
+
+ScrollStop is open source: github.com/Senior-ai/ScrollStop
+
+Instagram is a trademark of Instagram, LLC. YouTube is a trademark of Google LLC. ScrollStop is not affiliated with either.

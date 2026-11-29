@@ -62,11 +62,11 @@ jobs:
           SCROLLSTOP_KEYSTORE_PASSWORD: ${{ secrets.SCROLLSTOP_KEYSTORE_PASSWORD }}
           SCROLLSTOP_KEY_ALIAS: ${{ secrets.SCROLLSTOP_KEY_ALIAS }}
           SCROLLSTOP_KEY_PASSWORD: ${{ secrets.SCROLLSTOP_KEY_PASSWORD }}
-        run: ./gradlew check assembleRelease
+        run: ./gradlew check assembleGithubRelease bundlePlayRelease
 
       - name: Checksum and signing certificate
         run: |
-          cp app/build/outputs/apk/release/app-release.apk ScrollStop.apk
+          cp app/build/outputs/apk/github/release/app-github-release.apk ScrollStop.apk
           sha256sum ScrollStop.apk | tee ScrollStop.apk.sha256
           "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs ScrollStop.apk | tee signing-certificate.txt
 
@@ -77,6 +77,13 @@ jobs:
             ScrollStop.apk
             ScrollStop.apk.sha256
             signing-certificate.txt
+
+      # The Google Play build. Only upload it to Play Console from a run that signed it with the
+      # release (upload) key, i.e. a run that also published a release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScrollStop-play-${{ steps.version.outputs.version }}${{ steps.version.outputs.release != 'true' && '-unsigned-test' || '' }}
+          path: app/build/outputs/bundle/playRelease/app-play-release.aab
 
   release:
     needs: build

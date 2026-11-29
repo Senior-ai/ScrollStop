@@ -27,14 +27,14 @@ val releaseKey: Map<String, String>? = run {
 
 android {
     namespace = "com.senior.scrollstop"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.senior.scrollstop"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 10
-        versionName = "1.9"
+        targetSdk = 36
+        versionCode = 11
+        versionName = "1.10"
     }
 
     signingConfigs {
@@ -46,6 +46,14 @@ android {
                 keyPassword = releaseKey.getValue("keyPassword")
             }
         }
+    }
+
+    // Two builds from one codebase: "github" (APK from GitHub releases, Premium by licence key)
+    // and "play" (AAB for Google Play, Premium sold with Play Billing). Same app ID and key.
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") { dimension = "store" }
+        create("play") { dimension = "store" }
     }
 
     buildTypes {
@@ -71,6 +79,11 @@ android {
     }
 }
 
+// Unit tests run on the debug builds of both flavors; release builds share the same code.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { it.enableUnitTest = false }
+}
+
 val robolectricAndroid: Configuration by configurations.creating
 
 /** Android 15 image matching Robolectric 4.14.1; tests run against API 35, the target SDK. */
@@ -89,6 +102,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 
+    // Only the Play build talks to Google Play Billing (through the Play Store app).
+    "playImplementation"("com.android.billingclient:billing:9.1.0")
+
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
     testImplementation("androidx.test:core:1.6.1")
@@ -102,8 +118,8 @@ dependencies {
  * no cache). Resolve it through Gradle instead and run Robolectric offline.
  */
 tasks.withType<Test>().configureEach {
-    // Screenshots need the debug-only Compose test activity, and one run of them is enough.
-    if (name.contains("Release")) filter.excludeTestsMatching("*ScreenshotTest")
+    // Screenshots look the same in both builds, so render them once.
+    if (name.contains("Play")) filter.excludeTestsMatching("*ScreenshotTest")
     val images = robolectricAndroid
     val dir = layout.buildDirectory.dir("robolectric-android").get().asFile
     inputs.files(images)
@@ -116,38 +132,45 @@ tasks.withType<Test>().configureEach {
 }
 
 /**
- * Safety net: fails the build if the release manifest gains any permission or any exported
- * component beyond what ScrollStop needs. Runs as part of `./gradlew check`.
+ * Safety net: fails the build if a release manifest gains any permission or exported component
+ * beyond what ScrollStop needs. The Play build may also use Google Play Billing. Runs as part of
+ * `./gradlew check`.
  */
 val checkPermissions by tasks.registering {
-    val manifest = layout.buildDirectory.file(
-        "intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml",
+    val allowedPermissions = mapOf(
+        "github" to setOf("com.senior.scrollstop.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"),
+        "play" to setOf("com.senior.scrollstop.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", "com.android.vending.BILLING"),
     )
-    dependsOn("processReleaseMainManifest")
-    inputs.file(manifest)
+    val allowedExported = setOf("com.senior.scrollstop.ui.MainActivity", "com.senior.scrollstop.ui.ImportActivity")
+    val manifests = allowedPermissions.keys.associateWith { flavor ->
+        val task = "process${flavor.replaceFirstChar { it.uppercase() }}ReleaseMainManifest"
+        dependsOn(task)
+        layout.buildDirectory.file("intermediates/merged_manifest/${flavor}Release/$task/AndroidManifest.xml")
+    }
+    manifests.values.forEach { inputs.file(it) }
     doLast {
-        val allowedPermissions = setOf("com.senior.scrollstop.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
-        val allowedExported = setOf("com.senior.scrollstop.ui.MainActivity", "com.senior.scrollstop.ui.ImportActivity")
         val ns = "http://schemas.android.com/apk/res/android"
-        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
-            .newDocumentBuilder().parse(manifest.get().asFile)
+        manifests.forEach { (flavor, manifest) ->
+            val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+                .newDocumentBuilder().parse(manifest.get().asFile)
 
-        fun names(tag: String, filter: (org.w3c.dom.Element) -> Boolean = { true }): List<String> {
-            val nodes = doc.getElementsByTagName(tag)
-            return (0 until nodes.length).map { nodes.item(it) as org.w3c.dom.Element }
-                .filter(filter).map { it.getAttributeNS(ns, "name") }
+            fun names(tag: String, filter: (org.w3c.dom.Element) -> Boolean = { true }): List<String> {
+                val nodes = doc.getElementsByTagName(tag)
+                return (0 until nodes.length).map { nodes.item(it) as org.w3c.dom.Element }
+                    .filter(filter).map { it.getAttributeNS(ns, "name") }
+            }
+
+            val permissions = names("uses-permission") + names("uses-permission-sdk-23")
+            val exported = listOf("activity", "activity-alias", "service", "receiver", "provider")
+                .flatMap { tag -> names(tag) { it.getAttributeNS(ns, "exported") == "true" } }
+
+            val problems = permissions.filterNot { it in allowedPermissions.getValue(flavor) }.map { "permission $it" } +
+                exported.filterNot { it in allowedExported }.map { "exported component $it" }
+            check(problems.isEmpty()) {
+                "$flavor release manifest has unexpected entries (review before allowing):\n  " + problems.joinToString("\n  ")
+            }
+            logger.lifecycle("checkPermissions[$flavor]: OK (permissions=$permissions, exported=$exported)")
         }
-
-        val permissions = names("uses-permission") + names("uses-permission-sdk-23")
-        val exported = listOf("activity", "activity-alias", "service", "receiver", "provider")
-            .flatMap { tag -> names(tag) { it.getAttributeNS(ns, "exported") == "true" } }
-
-        val problems = permissions.filterNot { it in allowedPermissions }.map { "permission $it" } +
-            exported.filterNot { it in allowedExported }.map { "exported component $it" }
-        check(problems.isEmpty()) {
-            "Release manifest has unexpected entries (review before allowing):\n  " + problems.joinToString("\n  ")
-        }
-        logger.lifecycle("checkPermissions: OK (permissions=$permissions, exported=$exported)")
     }
 }
 tasks.named("check") { dependsOn(checkPermissions) }

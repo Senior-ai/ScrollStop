@@ -9,7 +9,7 @@ with that access, how the code is kept to that, and how to check that an APK is 
 | | |
 |---|---|
 | **Network** | None. The app has no `INTERNET` permission, and the manifest strips it even if a library tries to add it. Nothing can leave the phone. |
-| **Other permissions** | None. No contacts, SMS, calls, storage, camera, microphone or location. |
+| **Other permissions** | No contacts, SMS, calls, storage, camera, microphone or location. The GitHub build has no other permissions; the Google Play build has only `com.android.vending.BILLING`, which only lets it talk to the Play Store app to sell the Premium subscription. |
 | **Screen content** | It never reads text. In every app it only learns *which app* is open. Inside Instagram and YouTube it also asks whether a view with a known Reels/Shorts player ID is visible, and gets a yes or no. |
 | **Hide the buttons (Premium)** | Only when switched on: finds Instagram's Reels button by its view ID, and YouTube's Shorts button by its label ("Shorts") among the buttons in the bottom bar. It reads those button labels and nothing else, then draws a plain patch over the button that swallows taps. |
 | **Actions** | Only after you choose "No" on Reels/Shorts, to get you out of the feed, and in this order until you're out: press **Back**; tap the app's own **Home tab** (Instagram's, found by its view ID); go to the phone's **home screen**. It never types, never taps anything else, and does nothing on its own initiative. |
@@ -24,8 +24,9 @@ You can confirm this in the code. All accessibility handling lives in
 
 ## Guard rails in the build
 
-- `./gradlew checkPermissions` (part of `./gradlew check`) fails the build if the release
-  manifest gains any permission or exported component that isn't on a short allowlist.
+- `./gradlew checkPermissions` (part of `./gradlew check`) fails the build if either release
+  manifest (GitHub or Google Play) gains any permission or exported component that isn't on a
+  short allowlist.
 - The Gradle wrapper download is pinned by SHA-256, and CI verifies the wrapper jar.
 - Dependencies are pinned to exact versions.
 - Release APKs are built and signed by GitHub Actions from the public source on `main`, never

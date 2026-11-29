@@ -33,7 +33,11 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi")
-class ScreenshotTest {
+open class ScreenshotTest {
+
+    /** Where the PNGs go; the Play Store set uses its own folder. */
+    protected open val outputDir = "build/screenshots"
+
 
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -140,7 +144,7 @@ class ScreenshotTest {
     private fun save(name: String, view: android.view.View) {
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bitmap))
-        val out = File("build/screenshots/$name.png").apply { parentFile?.mkdirs() }
+        val out = File("$outputDir/$name.png").apply { parentFile?.mkdirs() }
         out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -174,3 +178,13 @@ class ScreenshotTest {
         )
     }
 }
+
+/**
+ * The same screens at 1080 × 2160 (exactly 2:1), the tallest ratio Google Play accepts for
+ * phone screenshots. Written to build/play-screenshots.
+ */
+@Config(sdk = [35], qualifiers = "w360dp-h720dp-xxhdpi")
+class PlayStoreScreenshotTest : ScreenshotTest() {
+    override val outputDir = "build/play-screenshots"
+}
+

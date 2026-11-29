@@ -54,6 +54,7 @@ object Premium {
 
     fun license(store: BlockerStore): License? = store.licenseToken?.let(License::parse)
 
+    /** A Google Play subscription (Play build) or a valid licence key unlocks Premium. */
     fun isUnlocked(store: BlockerStore, nowSeconds: Long = System.currentTimeMillis() / 1000): Boolean =
-        license(store)?.isActive(nowSeconds) == true
+        store.playPremium || license(store)?.isActive(nowSeconds) == true
 }

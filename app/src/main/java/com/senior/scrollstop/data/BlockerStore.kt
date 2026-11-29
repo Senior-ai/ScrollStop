@@ -41,6 +41,16 @@ class BlockerStore(context: Context) {
         get() = prefs.getBoolean(KEY_HIDE_TABS, false)
         set(value) = prefs.edit().putBoolean(KEY_HIDE_TABS, value).apply()
 
+    /** The user agreed to the Accessibility disclosure (Google Play's prominent disclosure). */
+    var accessibilityConsent: Boolean
+        get() = prefs.getBoolean(KEY_CONSENT, false)
+        set(value) = prefs.edit().putBoolean(KEY_CONSENT, value).apply()
+
+    /** Play build: whether Google Play last reported an active Premium subscription. */
+    var playPremium: Boolean
+        get() = prefs.getBoolean(KEY_PLAY_PREMIUM, false)
+        set(value) = prefs.edit().putBoolean(KEY_PLAY_PREMIUM, value).apply()
+
     /** The Premium licence key the user entered, if any. Checked by [Premium]. */
     var licenseToken: String?
         get() = prefs.getString(KEY_LICENSE, null)
@@ -121,6 +131,8 @@ class BlockerStore(context: Context) {
         private const val KEY_MODE = "pause_mode"
         private const val KEY_HIDE_TABS = "hide_feed_tabs"
         private const val KEY_LICENSE = "license"
+        private const val KEY_PLAY_PREMIUM = "play_premium"
+        private const val KEY_CONSENT = "accessibility_consent"
         private const val KEY_TOPIC = "quiz_topic"
         private const val KEY_PAUSE = "pause_seconds"
         private const val KEY_PROGRESSIVE = "progressive"

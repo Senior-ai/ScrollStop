@@ -1,5 +1,6 @@
 package com.senior.scrollstop.ui
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -49,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +68,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.senior.scrollstop.CrashLog
+import com.senior.scrollstop.billing.PlayStore
+import com.senior.scrollstop.billing.Subscription
 import com.senior.scrollstop.data.AppInfo
 import com.senior.scrollstop.data.BlockerStore
 import com.senior.scrollstop.data.InstalledApps
@@ -140,7 +144,7 @@ private fun MainScreen(store: BlockerStore) {
         contentPadding = PaddingValues(top = 32.dp, bottom = 40.dp),
     ) {
         item { Header(totals, serviceEnabled) }
-        if (!serviceEnabled) item { SetupBlock() }
+        if (!serviceEnabled) item { SetupBlock(store) }
 
         section(
             "Reels & Shorts",
@@ -176,6 +180,7 @@ private fun MainScreen(store: BlockerStore) {
                 guarded = store.guardedPackages
             }
         }
+        item(key = "privacy-footer") { PrivacyFooter() }
     }
 }
 
@@ -226,6 +231,17 @@ private fun LazyListScope.section(title: String, description: String?) {
 }
 
 @Composable
+private fun PrivacyFooter() {
+    val context = LocalContext.current
+    TextButton(
+        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL))) },
+        modifier = Modifier.padding(start = Gutter - 12.dp, bottom = 4.dp),
+    ) { Text("Privacy policy", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+const val PRIVACY_POLICY_URL = "https://github.com/Senior-ai/ScrollStop/blob/main/PRIVACY.md"
+
+@Composable
 private fun Hairline() {
     HorizontalDivider(Modifier.padding(horizontal = Gutter), color = MaterialTheme.colorScheme.outlineVariant)
 }
@@ -252,8 +268,19 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, divide
 
 /** The one raised block on the screen: setup is a real sequence, so the steps are numbered. */
 @Composable
-private fun SetupBlock() {
+private fun SetupBlock(store: BlockerStore) {
     val context = LocalContext.current
+    var disclosing by remember { mutableStateOf(false) }
+    if (disclosing) {
+        AccessibilityDisclosure(
+            onAgree = {
+                store.accessibilityConsent = true
+                disclosing = false
+                context.startActivity(BlockerAccessibilityService.settingsIntent())
+            },
+            onDecline = { disclosing = false },
+        )
+    }
     val needsRestrictedStep = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     Column(
         Modifier
@@ -294,8 +321,42 @@ private fun SetupBlock() {
             detail = "In Accessibility, open Installed apps, then ScrollStop pause.",
             action = "Open Accessibility",
             primary = true,
-        ) { context.startActivity(BlockerAccessibilityService.settingsIntent()) }
+        ) {
+            if (store.accessibilityConsent) {
+                context.startActivity(BlockerAccessibilityService.settingsIntent())
+            } else {
+                disclosing = true
+            }
+        }
     }
+}
+
+/**
+ * Google Play's prominent disclosure for the Accessibility API: what is accessed, why, and that
+ * nothing is collected or shared, with an explicit Agree before the user is sent to Settings.
+ */
+@Composable
+private fun AccessibilityDisclosure(onAgree: () -> Unit, onDecline: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDecline,
+        title = { Text("How ScrollStop uses Accessibility") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ScrollStop uses Android's Accessibility service to pause doom-scrolling. It accesses:")
+                Text("• Which app is open, to pause apps you chose to guard.")
+                Text("• Whether Instagram Reels or YouTube Shorts is on screen, to pause just those feeds.")
+                Text("• If you turn on “Hide the Reels and Shorts buttons”: where those buttons are, including YouTube's bottom-bar button labels.")
+                Text("When you choose “No”, it presses Back or Home for you to leave the feed.")
+                Text(
+                    "It never reads what you type or what's in your messages or videos. Nothing is collected, " +
+                        "stored off your phone or shared: ScrollStop has no internet access.",
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onAgree) { Text("Agree") } },
+        dismissButton = { TextButton(onClick = onDecline) { Text("No thanks") } },
+    )
 }
 
 @Composable
@@ -532,13 +593,37 @@ private fun AddCardDialog(deckName: String, onDismiss: () -> Unit, onAdd: (MyCar
     )
 }
 
-/** Premium: cover the Reels and Shorts buttons, with licence entry when locked. */
+/**
+ * Premium: cover the Reels and Shorts buttons. The Play build sells it as a Google Play
+ * subscription; both builds also accept a licence key.
+ */
 @Composable
 private fun HideButtonsRow(store: BlockerStore) {
+    val context = LocalContext.current
     var license by remember { mutableStateOf(Premium.license(store)) }
     var unlocked by remember { mutableStateOf(Premium.isUnlocked(store)) }
+    var subscribed by remember { mutableStateOf(store.playPremium) }
     var hide by remember { mutableStateOf(store.hideFeedTabs) }
     var entering by remember { mutableStateOf(false) }
+    var price by remember { mutableStateOf(Premium.PRICE) }
+
+    fun reload() {
+        license = Premium.license(store)
+        subscribed = store.playPremium
+        val wasUnlocked = unlocked
+        unlocked = Premium.isUnlocked(store)
+        // Just bought or redeemed: switch the feature on.
+        if (unlocked && !wasUnlocked && !hide) {
+            hide = true
+            store.hideFeedTabs = true
+        }
+    }
+
+    LifecycleResumeEffect(Unit) {
+        PlayStore.refresh(context, ::reload)
+        onPauseOrDispose {}
+    }
+    LaunchedEffect(Unit) { PlayStore.price(context) { price = "$it a month" } }
 
     SwitchRow(
         title = "Hide the Reels and Shorts buttons",
@@ -546,31 +631,47 @@ private fun HideButtonsRow(store: BlockerStore) {
         checked = hide && unlocked,
         divider = false,
     ) { on ->
-        if (unlocked) {
-            hide = on
-            store.hideFeedTabs = on
-        } else {
-            entering = true
+        when {
+            unlocked -> {
+                hide = on
+                store.hideFeedTabs = on
+            }
+            PlayStore.AVAILABLE -> (context as? Activity)?.let { PlayStore.buy(it, ::reload) }
+            else -> entering = true
         }
     }
-    Row(
-        Modifier.padding(start = Gutter, end = Gutter - 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Column(Modifier.padding(start = Gutter, end = Gutter - 8.dp, bottom = 8.dp)) {
         val current = license
         Text(
             when {
+                subscribed -> "Premium: subscribed on Google Play"
                 unlocked && current != null && current.isLifetime -> "Premium: lifetime licence for ${current.name}"
                 unlocked && current != null -> "Premium: ${current.plan} licence for ${current.name}"
                 current != null -> "Premium: this licence has expired"
-                else -> "Premium · ${Premium.PRICE}"
+                else -> "Premium · $price"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
         )
-        TextButton(onClick = { entering = true }) {
-            Text(if (current == null) "Enter licence key" else "Change key", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (PlayStore.AVAILABLE && !unlocked) {
+                Button(
+                    onClick = { (context as? Activity)?.let { PlayStore.buy(it, ::reload) } },
+                    modifier = Modifier.padding(top = 8.dp, end = 8.dp),
+                ) { Text("Subscribe") }
+            }
+            if (subscribed) {
+                TextButton(onClick = {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Subscription.MANAGE_URL)))
+                }) { Text("Manage subscription", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            } else {
+                TextButton(onClick = { entering = true }) {
+                    Text(
+                        if (current != null) "Change licence key" else if (PlayStore.AVAILABLE) "Have a licence key?" else "Enter licence key",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 
@@ -579,12 +680,7 @@ private fun HideButtonsRow(store: BlockerStore) {
             onDismiss = { entering = false },
             onSave = { token ->
                 store.licenseToken = token
-                license = Premium.license(store)
-                unlocked = Premium.isUnlocked(store)
-                if (unlocked && !hide) {
-                    hide = true
-                    store.hideFeedTabs = true
-                }
+                reload()
                 entering = false
             },
         )
@@ -603,7 +699,7 @@ private fun LicenseDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
                 OutlinedTextField(key, { key = it.trim() }, label = { Text("Licence key") }, placeholder = { Text("SS1.…") })
                 Text(
                     when {
-                        key.isBlank() -> "Premium isn't on sale yet. If you were given a key, paste it here."
+                        key.isBlank() -> "If you were given a licence key, paste it here."
                         parsed == null -> "That key isn't valid. Check it was copied in full."
                         parsed.isLifetime -> "Lifetime licence for ${parsed.name}."
                         else -> "${parsed.plan.replaceFirstChar { it.uppercase() }} licence for ${parsed.name}."

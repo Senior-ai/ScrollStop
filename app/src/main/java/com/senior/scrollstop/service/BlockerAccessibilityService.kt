@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
+import com.senior.scrollstop.billing.PlayStore
 import com.senior.scrollstop.data.BlockerStore
 import com.senior.scrollstop.data.Box
 import com.senior.scrollstop.data.Premium
@@ -74,6 +75,8 @@ class BlockerAccessibilityService : AccessibilityService() {
         store = BlockerStore(this)
         overlay = PauseOverlay(this)
         tabCover = TabCover(this)
+        // Play build: pick up renewals, cancellations and expiries.
+        PlayStore.refresh(this)
         instance = this
     }
 
@@ -201,9 +204,9 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun hasPremium(): Boolean {
-        val token = store.licenseToken
-        if (token != checkedLicense) {
-            checkedLicense = token
+        val state = "${store.licenseToken}|${store.playPremium}"
+        if (state != checkedLicense) {
+            checkedLicense = state
             premium = Premium.isUnlocked(store)
         }
         return premium

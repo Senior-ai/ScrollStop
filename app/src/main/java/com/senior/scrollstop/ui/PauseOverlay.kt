@@ -6,9 +6,13 @@ import android.graphics.PixelFormat
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Build
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
@@ -81,6 +85,7 @@ class PauseOverlay(private val service: AccessibilityService) {
         }
         val frame = BackAwareFrame(service, onBack = onLeave).apply {
             addView(compose)
+            registerBackGesture(this, onLeave)
             setViewTreeLifecycleOwner(lifecycleOwner)
             setViewTreeSavedStateRegistryOwner(lifecycleOwner)
         }
@@ -109,8 +114,25 @@ class PauseOverlay(private val service: AccessibilityService) {
     }
 
     /**
-     * Treats Back like "No, take me out". ScrollStop doesn't opt into predictive back, so the
-     * back gesture arrives here as a key event too.
+     * Android 13+ with predictive back (the default when targeting Android 16): the back gesture
+     * goes to the window's OnBackInvokedDispatcher instead of arriving as a key event.
+     */
+    private fun registerBackGesture(view: FrameLayout, onBack: () -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val callback = OnBackInvokedCallback { onBack() }
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_OVERLAY, callback)
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                v.findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(callback)
+            }
+        })
+    }
+
+    /**
+     * Treats Back like "No, take me out" on Android versions where Back is still a key event.
      */
     private class BackAwareFrame(context: Context, private val onBack: () -> Unit) : FrameLayout(context) {
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {

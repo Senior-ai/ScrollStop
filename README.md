@@ -94,13 +94,20 @@ Layout Inspector, or with `adb shell uiautomator dump`.
 | Deck import: parsing pasted text, files and shares; saved decks | `data/DeckParser.kt`, `data/DeckStore.kt`, `ui/ImportActivity.kt` |
 | Persisted settings, allowances and daily counters | `data/BlockerStore.kt` |
 
+## Google Play
+
+The `play` build sells Premium as a Google Play subscription and is what goes on the Play Store;
+the `github` build is the APK from Releases, with Premium by licence key. Everything needed for
+the store listing, and the step-by-step for Play Console, is in [docs/PLAY_STORE.md](docs/PLAY_STORE.md).
+
 ## Build
 
 Requires JDK 17+ and the Android SDK (platform 35).
 
 ```bash
 ./gradlew testDebugUnitTest     # unit tests
-./gradlew assembleRelease       # → app/build/outputs/apk/release/app-release.apk
+./gradlew assembleGithubRelease # GitHub APK → app/build/outputs/apk/github/release/
+./gradlew bundlePlayRelease     # Google Play bundle → app/build/outputs/bundle/playRelease/
 ```
 
 Without a signing key, local release builds use the debug key, which is fine for testing on
