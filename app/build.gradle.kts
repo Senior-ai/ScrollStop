@@ -33,8 +33,8 @@ android {
         applicationId = "com.senior.scrollstop"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.11"
+        versionCode = 13
+        versionName = "1.12"
     }
 
     signingConfigs {
@@ -139,7 +139,13 @@ tasks.withType<Test>().configureEach {
 val checkPermissions by tasks.registering {
     val allowedPermissions = mapOf(
         "github" to setOf("com.senior.scrollstop.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"),
-        "play" to setOf("com.senior.scrollstop.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", "com.android.vending.BILLING"),
+        // Billing, plus network *state* for the telemetry library Billing brings (see src/play/AndroidManifest.xml).
+        // INTERNET stays forbidden in both builds.
+        "play" to setOf(
+            "com.senior.scrollstop.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+            "com.android.vending.BILLING",
+            "android.permission.ACCESS_NETWORK_STATE",
+        ),
     )
     val allowedExported = setOf("com.senior.scrollstop.ui.MainActivity", "com.senior.scrollstop.ui.ImportActivity")
     val manifests = allowedPermissions.keys.associateWith { flavor ->

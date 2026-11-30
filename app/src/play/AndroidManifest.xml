@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Google Play build only. Play Billing brings Google's telemetry library (datatransport), which
+    wants to upload billing logs to Google. ScrollStop still has no INTERNET permission, so it can't.
+
+    - ACCESS_NETWORK_STATE is allowed here because that library schedules its jobs with a network
+      condition, and Android 14+ throws if the app can't read network state. It only reveals
+      whether the phone is online; it can't send anything.
+    - The library's upload backend ("cct") is removed, so it drops its logs instead of retrying
+      uploads that can never work.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application>
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:ignore="MissingClass">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
+        </service>
+    </application>
+</manifest>

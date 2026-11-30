@@ -10,6 +10,8 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Actions are pinned to full commit SHAs (not tags, which can be moved), because release runs
+# have the signing key. Update them deliberately, checking each action's release notes.
 permissions:
   contents: read
 
@@ -20,15 +22,15 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       release: ${{ steps.version.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 17
 
       # Also verifies the Gradle wrapper jar against Gradle's published checksums.
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@7296c772c13d12d9871528814b51fb2143c138ef # v6.4.1
 
       - name: Is this version released yet?
         id: version
@@ -70,7 +72,7 @@ jobs:
           sha256sum ScrollStop.apk | tee ScrollStop.apk.sha256
           "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs ScrollStop.apk | tee signing-certificate.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ScrollStop
           path: |
@@ -80,7 +82,7 @@ jobs:
 
       # The Google Play build. Only upload it to Play Console from a run that signed it with the
       # release (upload) key, i.e. a run that also published a release.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ScrollStop-play-${{ steps.version.outputs.version }}${{ steps.version.outputs.release != 'true' && '-unsigned-test' || '' }}
           path: app/build/outputs/bundle/playRelease/app-play-release.aab
@@ -92,7 +94,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ScrollStop
       - name: Publish GitHub release
