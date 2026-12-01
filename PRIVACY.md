@@ -1,6 +1,6 @@
 # ScrollStop privacy policy
 
-*Last updated: 29 November 2026*
+*Last updated: 1 December 2026* · Also at https://senior-ai.github.io/ScrollStop/privacy.html
 
 ScrollStop is an Android app that pauses doom-scrolling, such as Instagram Reels and YouTube
 Shorts. This policy explains what it accesses and what happens to it. In short: **nothing leaves
@@ -47,7 +47,14 @@ your phone only if you tap Share report and choose where to send it.
 
 If you subscribe to ScrollStop Premium in the Google Play version, the payment is handled
 entirely by Google Play under [Google's privacy policy](https://policies.google.com/privacy).
-ScrollStop only receives whether your subscription is active.
+ScrollStop only receives whether your subscription is active. The Google Play version also
+includes Google's billing library; ScrollStop removes its log uploader, and without internet
+access it can't send anything.
+
+## Deleting your data
+
+There is no account and no data on any server. To delete everything ScrollStop stored,
+uninstall it, or go to Settings → Apps → ScrollStop → Storage → Clear data.
 
 ## Children
 

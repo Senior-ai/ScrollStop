@@ -18,6 +18,24 @@ title, short and full description, icon, feature graphic and phone screenshots.
 3. To sell Premium you also need a **payments profile** (Play Console → Settings → Payments
    profile), including tax details.
 
+## Website
+
+Organization accounts need a website, and the listing needs a privacy policy URL. The site in
+[`site/`](../site) (home, support, privacy, terms) is published to GitHub Pages:
+
+- **Turn it on once:** GitHub → ScrollStop → Settings → Pages → Source: **GitHub Actions**, then
+  Actions → Website → Run workflow.
+- **Website:** `https://senior-ai.github.io/ScrollStop/`
+- **Privacy policy:** `https://senior-ai.github.io/ScrollStop/privacy.html`
+- **Support / cancelling:** `https://senior-ai.github.io/ScrollStop/support.html`
+- **Terms of use:** `https://senior-ai.github.io/ScrollStop/terms.html`
+
+Edit the pages in `tools/build_site.py` and run `python3 tools/build_site.py`; pushing to `main`
+republishes. A custom domain (e.g. scrollstop.app) can be added under Settings → Pages.
+
+Not needed for ScrollStop: an account-deletion URL (Google requires one only for apps with user
+accounts) or an unsubscribe page (Google Play handles cancelling; the site explains how).
+
 ## 2. Create the app
 
 Play Console → **Create app**:
@@ -76,7 +94,8 @@ lifetime licence key also unlocks Premium in the Play build.
 
 ## 6. App content (Policy → App content)
 
-**Privacy policy:** `https://github.com/Senior-ai/ScrollStop/blob/main/PRIVACY.md`
+**Privacy policy:** `https://senior-ai.github.io/ScrollStop/privacy.html` (or, before the site is
+live, `https://github.com/Senior-ai/ScrollStop/blob/main/PRIVACY.md`)
 
 **Ads:** No, the app doesn't contain ads.
 
