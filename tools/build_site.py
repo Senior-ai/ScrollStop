@@ -231,4 +231,14 @@ page(
 """,
 )
 
+page(
+    "404.html",
+    "Page not found · ScrollStop",
+    "This page doesn't exist.",
+    body="""
+<h1 style="margin-top:48px">Nothing to scroll here.</h1>
+<p class="lead">This page doesn't exist. Take a breath, then head <a href="index.html">home</a>.</p>
+""",
+)
+
 print("Wrote", ", ".join(sorted(p.name for p in SITE.glob("*.html"))))
