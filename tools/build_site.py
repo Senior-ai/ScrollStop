@@ -26,6 +26,8 @@ def page(filename: str, title: str, description: str, body: str, hero: str = "")
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <meta name="description" content="{description}">
+<meta name="theme-color" content="#F5F3FA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15132A" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="img/favicon.png">
 <link rel="stylesheet" href="style.css">
 </head>
